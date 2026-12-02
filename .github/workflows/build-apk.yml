@@ -1,0 +1,59 @@
+name: Build Android APK (v3.0)
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unpack latest ZIP archive if uploaded
+        run: |
+          ZIP_FILE=$(find . -maxdepth 2 -type f -name "*v3.0*.zip" | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            ZIP_FILE=$(find . -maxdepth 2 -type f -name "*.zip" -printf "%T@ %p\n" | sort -rn | head -n 1 | cut -d' ' -f2-)
+          fi
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Unpacking $ZIP_FILE into build_src..."
+            rm -rf build_src
+            mkdir -p build_src
+            unzip -o "$ZIP_FILE" -x ".github/*" -d build_src
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Build Debug APK
+        run: |
+          if [ -f "build_src/settings.gradle.kts" ]; then
+            cd build_src
+          else
+            SETTINGS_FILE=$(find . -maxdepth 3 -name 'settings.gradle.kts' | head -n 1)
+            if [ -z "$SETTINGS_FILE" ]; then
+              echo "Error: settings.gradle.kts not found. Upload ShtorkaNotes-Android-v3.0-LiquidGlass.zip to the repository."
+              exit 1
+            fi
+            cd "$(dirname "$SETTINGS_FILE")"
+          fi
+          gradle assembleDebug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shtorka-v3.0-LiquidGlass-apk
+          path: '**/app/build/outputs/apk/debug/*.apk'
+          if-no-files-found: error
+          
